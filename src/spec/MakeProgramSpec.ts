@@ -229,6 +229,56 @@ describe('MakeProgram', () => {
 
 			expect(expectationsRan).to.equal(true);
 		});
+
+		it('throws a descriptive error if targets are not strings', async () => {
+			class NoReturnRule implements IRule {
+				targets(): string[] {
+					return undefined;
+				}
+			}
+
+			let expectationsRan = false;
+			const make = new MakeProgram((mk) => {
+				expect(() => mk.rule(new NoReturnRule())).to.throw(
+					TypeError,
+					/NoReturnRule: targets must be a string or an array of strings.* undefined/,
+				);
+				expect(() => mk.rule({ targets: () => ['a', undefined] })).to.throw(
+					TypeError,
+					/Cannot add rule: targets\[1\] must be a string.* undefined/,
+				);
+				expect(() => mk.rule(undefined)).to.throw(
+					TypeError,
+					/targets must be a string or an array of strings.* undefined/,
+				);
+				expectationsRan = true;
+			});
+			await make.parse();
+
+			expect(expectationsRan).to.equal(true);
+		});
+
+		it('throws a descriptive error if prereqs are not strings', async () => {
+			let expectationsRan = false;
+			const make = new MakeProgram((mk) => {
+				const noReturn: IRule = {
+					targets: () => 'target',
+					prereqs: () => undefined,
+				};
+				expect(() => mk.rule(noReturn)).to.throw(
+					TypeError,
+					/'target': prereqs must be a string or an array of strings.* undefined/,
+				);
+				expect(() => mk.rule('target', ['prereq', undefined])).to.throw(
+					TypeError,
+					/'target': prereqs\[1\] must be a string.* undefined/,
+				);
+				expectationsRan = true;
+			});
+			await make.parse();
+
+			expect(expectationsRan).to.equal(true);
+		});
 	});
 
 	describe('hasTarget', () => {

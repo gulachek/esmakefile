@@ -20,13 +20,45 @@ export type RecipeFunction = (
 function isRule(
 	ruleOrTargets: IRule | string | string[],
 ): ruleOrTargets is IRule {
-	if (typeof ruleOrTargets === 'string') return false;
-	return 'targets' in ruleOrTargets;
+	// Object() because `in` throws for primitives like a string or undefined
+	return 'targets' in Object(ruleOrTargets);
 }
 
 function normalizeToArray(x: string | string[]): string[] {
 	if (typeof x === 'string') return [x];
 	return x;
+}
+
+function ruleDisplayName(rule: IRule | string | string[]): string {
+	const className = isRule(rule) && rule.constructor?.name;
+	return className && className !== 'Object' ? className : 'rule';
+}
+
+// Only the type, because the content could be a secret and errors are logged
+function typeName(x: unknown): string {
+	return x == null ? String(x) : (x.constructor?.name ?? typeof x);
+}
+
+// A Makefile is often plain JavaScript, so the types don't guarantee strings
+function validatePaths(errorPrefix: string, paths: string[]): string[] {
+	// Not Array.isArray() because other iterables, like a Set, work too
+	if (typeof paths?.[Symbol.iterator] !== 'function') {
+		throw new TypeError(
+			`${errorPrefix} must be a string or an array of strings, but got ${typeName(paths)}`,
+		);
+	}
+
+	const out: string[] = [];
+	for (const path of paths) {
+		if (typeof path !== 'string') {
+			throw new TypeError(
+				`${errorPrefix}[${out.length}] must be a string, but got ${typeName(path)}`,
+			);
+		}
+		out.push(path);
+	}
+
+	return out;
 }
 
 function normalizeRecipe(
@@ -145,6 +177,15 @@ export class Makefile {
 		if (isParsed) {
 			throw new Error('Cannot add a rule to a Makefile that is done parsing');
 		}
+
+		targets = validatePaths(
+			`Cannot add ${ruleDisplayName(ruleOrTargets)}: targets`,
+			targets,
+		);
+		prereqs = validatePaths(
+			`Cannot add rule for target '${targets.join(', ')}': prereqs`,
+			prereqs,
+		);
 
 		if (this._logger.enabled({ level: LogLevel.trace })) {
 			const tStr = JSON.stringify(targets);
